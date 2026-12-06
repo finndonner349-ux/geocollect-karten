@@ -1,7 +1,7 @@
 {
   "status": "incomplete",
   "note": "Technical extraction only, not a legal border or field-verified coverage. Unresolved cells are not advertised.",
-  "updatedAt": "2026-12-06T13:37:46.539Z",
+  "updatedAt": "2026-12-06T13:54:21.080Z",
   "planned": 247,
   "exported": 6,
   "packages": 9,
@@ -51,6 +51,11 @@
       "missingGeometry": 6,
       "blockedTiles": 1855,
       "unresolved": []
+    },
+    "de-grid-100-17": {
+      "status": "unresolved",
+      "attemptedAt": 1796565261075,
+      "lastError": "Map download failed: 404"
     },
     "de-grid-106-17": {
       "status": "exported",
