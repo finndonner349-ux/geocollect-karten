@@ -1,12 +1,21 @@
 {
   "status": "incomplete",
   "note": "Technical extraction only, not a legal border or field-verified coverage. Unresolved cells are not advertised.",
-  "updatedAt": "2026-12-06T13:09:59.081Z",
+  "updatedAt": "2026-12-06T13:12:10.556Z",
   "planned": 247,
-  "exported": 1,
-  "packages": 1,
-  "bytes": 24021888,
+  "exported": 2,
+  "packages": 2,
+  "bytes": 34114433,
   "roots": {
+    "de-grid-100-12": {
+      "status": "exported",
+      "attemptedAt": 1796562730554,
+      "generatedAt": 1796505722000,
+      "packages": 1,
+      "missingGeometry": 9,
+      "blockedTiles": 15664,
+      "unresolved": []
+    },
     "de-grid-106-17": {
       "status": "exported",
       "attemptedAt": 1796562440460,
