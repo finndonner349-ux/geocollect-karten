@@ -1,0 +1,87 @@
+name: GeoCollect Deutschland-Karten erzeugen
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: 'pilot = ein Test-Raster, deutschland = alle noch offenen Raster im Zeitbudget'
+        required: true
+        type: choice
+        default: pilot
+        options: [pilot, deutschland]
+      start_id:
+        description: 'Optional: bestimmte Raster-ID bevorzugen. Normalerweise leer lassen.'
+        required: false
+        type: string
+      kostenlos_geprueft:
+        description: 'Öffentliches Daten-Repo, Standard-Runner, Kostenstopp geprüft; Kartenkandidaten öffentlich freigeben'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: national-map-public
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.repository == 'finndonner349-ux/geocollect-karten' && github.ref == 'refs/heads/main' && inputs.kostenlos_geprueft == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      MODE: ${{ inputs.modus }}
+      START_ID: ${{ inputs.start_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Confirm PUBLIC data-only repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
+          [[ "$MODE" = pilot || "$MODE" = deutschland ]]
+          [[ -z "$START_ID" || "$START_ID" =~ ^de-grid-[0-9]+-[0-9]+$ ]]
+          test -d map-tools
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Install only map dependencies and test
+        working-directory: map-tools
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          for test in tests/*.test.cjs; do bun "$test" || exit 1; done
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends osmium-tool
+      - name: Download Germany snapshot once for this run
+        run: |
+          set -euo pipefail
+          url='https://download.geofabrik.de/europe/germany/germany-latest.osm.pbf'
+          p="$RUNNER_TEMP/national-source"
+          mkdir -p "$p"
+          # Fail closed if there is not enough space for snapshot and temporary extracts.
+          df -h "$p"
+          test "$(df -Pk "$p" | awk 'END {print $4}')" -ge 9000000
+          curl --fail --location --silent --show-error --retry 1 --connect-timeout 20 --max-time 60 --max-filesize 1000000 'https://download.geofabrik.de/europe/germany/germany.geojson' -o "$p/germany.geojson"
+          curl --fail --location --silent --show-error --retry 1 --connect-timeout 20 --max-time 60 --max-filesize 2048 "$url.md5" -o "$p/source.md5"
+          expected=$(awk 'NR==1 {print $1}' "$p/source.md5")
+          [[ "$expected" =~ ^[0-9a-fA-F]{32}$ ]]
+          curl --fail --location --silent --show-error --retry 1 --connect-timeout 30 --max-time 1200 --max-filesize 6500000000 "$url" -o "$p/germany.osm.pbf"
+          printf '%s  %s\n' "$expected" "$p/germany.osm.pbf" | md5sum --check -
+          printf 'SOURCE_DIR=%s\nSOURCE_URL=%s\nSOURCE_SHA=%s\n' "$p" "$url" "$(sha256sum "$p/germany.osm.pbf" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Generate, verify, publish and checkpoint every successful grid
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bun map-tools/scripts/run-national.cjs "$GITHUB_WORKSPACE" "$SOURCE_DIR/germany.osm.pbf" "$SOURCE_DIR/germany.geojson" "$SOURCE_URL" "$SOURCE_SHA" "$MODE" "$START_ID"
+      - name: Show actual coverage status
+        if: always()
+        run: |
+          if [ -f coverage-status.json ]; then
+            node -e 'const s=require("./coverage-status.json"); console.log(JSON.stringify({status:s.status,planned:s.planned,exported:s.exported,packages:s.packages,bytes:s.bytes},null,2))'
+          else echo 'Kein Kartenkatalog erzeugt.'; fi
